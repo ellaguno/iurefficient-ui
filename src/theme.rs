@@ -207,13 +207,18 @@ pub fn with_accent(p: &Palette, c: Color32) -> Palette {
     } else {
         Color32::BLACK
     };
-    let veil = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), if p.dark { 80 } else { 46 });
-    let selection = blend(p.surface, veil);
-    if contrast::ratio(p.text, selection) >= 4.5
-        && contrast::ratio(p.text_muted, selection) >= 4.5
-        && contrast::ratio(accent, selection) >= 3.0
-    {
-        out.selection = selection;
+    // El velo más marcado que deje leer el texto (y el acento) encima.
+    let start: u8 = if p.dark { 96 } else { 56 };
+    for alpha in (1..=start / 8).rev().map(|k| k * 8) {
+        let veil = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), alpha);
+        let selection = blend(p.surface, veil);
+        if contrast::ratio(p.text, selection) >= 4.5
+            && contrast::ratio(p.text_muted, selection) >= 4.5
+            && contrast::ratio(accent, selection) >= 3.0
+        {
+            out.selection = selection;
+            break;
+        }
     }
     out
 }
@@ -499,6 +504,12 @@ mod tests {
         assert_ne!(ctx.style_of(egui::Theme::Light).visuals.hyperlink_color, before);
         set_accent(&ctx, None);
         assert_eq!(ctx.style_of(egui::Theme::Light).visuals.hyperlink_color, before);
+        // La selección toma el tono del acento en los dos temas.
+        for base in [tokens::LIGHT, tokens::DARK] {
+            let p = with_accent(&base, Color32::from_rgb(16, 185, 129));
+            assert_ne!(p.selection, base.selection, "oscuro: {}", base.dark);
+            assert!(p.selection.g() > p.selection.b(), "verdoso: {:?}", p.selection);
+        }
         // El alto contraste no cambia.
         apply(&ctx, ThemeMode::HighContrast, Density::Compact);
         set_accent(&ctx, Some(Color32::from_rgb(255, 0, 0)));
