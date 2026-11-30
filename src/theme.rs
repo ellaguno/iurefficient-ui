@@ -90,9 +90,10 @@ pub fn apply(ctx: &Context, mode: ThemeMode, density: Density) {
         Some(false) => egui::ThemePreference::Light,
         None => egui::ThemePreference::System,
     });
-    let dark_palette = if mode == ThemeMode::HighContrast { &tokens::HIGH_CONTRAST } else { &tokens::DARK };
-    ctx.set_visuals_of(egui::Theme::Light, visuals(&tokens::LIGHT));
-    ctx.set_visuals_of(egui::Theme::Dark, visuals(dark_palette));
+    let dark_palette =
+        if mode == ThemeMode::HighContrast { tokens::HIGH_CONTRAST } else { accented(ctx, tokens::DARK) };
+    ctx.set_visuals_of(egui::Theme::Light, visuals(&accented(ctx, tokens::LIGHT)));
+    ctx.set_visuals_of(egui::Theme::Dark, visuals(&dark_palette));
     ctx.all_styles_mut(|s| style_for_density(s, density));
     use_semibold_headings(ctx);
     ctx.data_mut(|d| d.insert_temp(state_id(), Applied { mode, density, system }));
@@ -144,12 +145,77 @@ pub fn ctx_colors(ctx: &Context) -> Palette {
 
 fn palette_for(ctx: &Context, dark: bool) -> Palette {
     if !dark {
-        tokens::LIGHT
+        accented(ctx, tokens::LIGHT)
     } else if mode(ctx) == ThemeMode::HighContrast {
         tokens::HIGH_CONTRAST
     } else {
-        tokens::DARK
+        accented(ctx, tokens::DARK)
     }
+}
+
+fn accent_id() -> Id {
+    Id::unique("iurefficient-ui/accent")
+}
+
+/// Acento propio elegido con [`set_accent`], si lo hay.
+pub fn accent(ctx: &Context) -> Option<Color32> {
+    ctx.data(|d| d.get_temp::<Option<Color32>>(accent_id())).flatten()
+}
+
+/// Pone un acento propio (`None` = el de la marca) en botones principales, selección, enlaces y
+/// foco. En cada tema se aclara u oscurece lo necesario para que se lea (AA); el alto contraste
+/// no cambia. Vuelve a aplicar el tema si ya se había aplicado.
+pub fn set_accent(ctx: &Context, accent: Option<Color32>) {
+    let accent = accent.map(|c| Color32::from_rgb(c.r(), c.g(), c.b()));
+    if self::accent(ctx) == accent {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(accent_id(), accent));
+    if let Some(a) = applied(ctx) {
+        apply(ctx, a.mode, a.density);
+    }
+}
+
+fn accented(ctx: &Context, p: Palette) -> Palette {
+    match accent(ctx) {
+        Some(c) => with_accent(&p, c),
+        None => p,
+    }
+}
+
+/// La paleta con otro acento, ajustado al tema: se acerca al negro (tema claro) o al blanco
+/// (oscuro) hasta leerse a 4.5:1 sobre los fondos; el texto encima es blanco o negro, el que más
+/// contraste dé; la selección es un velo del acento sobre la superficie si el texto se sigue
+/// leyendo (si no, la de siempre).
+pub fn with_accent(p: &Palette, c: Color32) -> Palette {
+    let mut out = *p;
+    let toward = if p.dark { Color32::WHITE } else { Color32::BLACK };
+    let fills = [p.bg, p.surface, p.surface_alt];
+    let mut accent = c;
+    for step in 0..=20u8 {
+        let t = f32::from(step) / 20.0;
+        let mix = |a: u8, b: u8| (f32::from(a) * (1.0 - t) + f32::from(b) * t).round().clamp(0.0, 255.0) as u8;
+        accent = Color32::from_rgb(mix(c.r(), toward.r()), mix(c.g(), toward.g()), mix(c.b(), toward.b()));
+        if fills.iter().all(|f| contrast::ratio(accent, *f) >= 4.5) {
+            break;
+        }
+    }
+    out.accent = accent;
+    out.focus = accent;
+    out.on_accent = if contrast::ratio(Color32::WHITE, accent) >= contrast::ratio(Color32::BLACK, accent) {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    };
+    let veil = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), if p.dark { 80 } else { 46 });
+    let selection = blend(p.surface, veil);
+    if contrast::ratio(p.text, selection) >= 4.5
+        && contrast::ratio(p.text_muted, selection) >= 4.5
+        && contrast::ratio(accent, selection) >= 3.0
+    {
+        out.selection = selection;
+    }
+    out
 }
 
 /// Fuente del texto normal según la densidad.
@@ -327,7 +393,6 @@ pub fn style_for_density(style: &mut egui::Style, d: Density) {
     .into();
 }
 
-#[cfg(test)]
 pub(crate) mod contrast {
     use egui::Color32;
 
@@ -387,6 +452,57 @@ mod tests {
             }
         }
         assert!(low.is_empty(), "contraste bajo:\n{}", low.join("\n"));
+    }
+
+    /// Cualquier acento propio, ajustado a cada tema, cumple lo mismo que la paleta de la marca.
+    #[test]
+    fn custom_accent_stays_readable() {
+        let mut low = Vec::new();
+        for c in [
+            Color32::from_rgb(255, 255, 0),
+            Color32::from_rgb(0, 0, 0),
+            Color32::from_rgb(255, 255, 255),
+            Color32::from_rgb(16, 185, 129),
+            Color32::from_rgb(239, 68, 68),
+            Color32::from_rgb(139, 92, 246),
+            Color32::from_rgb(20, 20, 60),
+        ] {
+            for base in [tokens::LIGHT, tokens::DARK] {
+                let p = with_accent(&base, c);
+                for (on, bg) in [("bg", p.bg), ("surface", p.surface), ("surface_alt", p.surface_alt)] {
+                    if ratio(p.accent, bg) < 3.0 {
+                        low.push(format!("{c:?} accent sobre {on}: {:.2}", ratio(p.accent, bg)));
+                    }
+                }
+                for (what, fg, min) in
+                    [("text", p.text, 4.5), ("text_muted", p.text_muted, 4.5), ("accent", p.accent, 3.0)]
+                {
+                    if ratio(fg, p.selection) < min {
+                        low.push(format!("{c:?} {what} sobre selection: {:.2}", ratio(fg, p.selection)));
+                    }
+                }
+                if ratio(p.on_accent, p.accent) < 4.5 {
+                    low.push(format!("{c:?} on_accent: {:.2}", ratio(p.on_accent, p.accent)));
+                }
+            }
+        }
+        assert!(low.is_empty(), "contraste bajo:\n{}", low.join("\n"));
+    }
+
+    #[test]
+    fn set_accent_reapplies_the_theme() {
+        let ctx = Context::default();
+        apply(&ctx, ThemeMode::Light, Density::Compact);
+        let before = ctx.style_of(egui::Theme::Light).visuals.hyperlink_color;
+        set_accent(&ctx, Some(Color32::from_rgb(16, 120, 60)));
+        assert_eq!(accent(&ctx), Some(Color32::from_rgb(16, 120, 60)));
+        assert_ne!(ctx.style_of(egui::Theme::Light).visuals.hyperlink_color, before);
+        set_accent(&ctx, None);
+        assert_eq!(ctx.style_of(egui::Theme::Light).visuals.hyperlink_color, before);
+        // El alto contraste no cambia.
+        apply(&ctx, ThemeMode::HighContrast, Density::Compact);
+        set_accent(&ctx, Some(Color32::from_rgb(255, 0, 0)));
+        assert_eq!(ctx.style_of(egui::Theme::Dark).visuals.hyperlink_color, tokens::HIGH_CONTRAST.accent);
     }
 
     #[test]
