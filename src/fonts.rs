@@ -91,6 +91,40 @@ pub fn set_crisp_text(ctx: &egui::Context, crisp: bool) {
 pub fn apply_text_options(v: &mut egui::Visuals) {
     v.text_options.subpixel_binning = !crisp_text();
     v.text_options.font_hinting = true;
+    // En oscuro egui ya refuerza el texto (su función por omisión); en claro, lo pedido.
+    if !v.dark_mode
+        && let Some(g) = text_darkening()
+    {
+        v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(g);
+    }
+}
+
+/// Refuerzo del texto en tema claro (bits de un `f32`; 0 = sin refuerzo). Ver [`set_text_darkening`].
+static DARKENING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// El refuerzo activo, si lo hay.
+pub fn text_darkening() -> Option<f32> {
+    let g = f32::from_bits(DARKENING.load(Ordering::Relaxed));
+    (g > 0.0).then_some(g)
+}
+
+/// Refuerza el texto oscuro sobre fondo claro: `alfa = cobertura^gamma` con `gamma` < 1 (0.5–1;
+/// `None` lo quita). egui dibuja en escala de grises y, sin esto, los trazos finos (Ubuntu Sans,
+/// Noto Sans a 14 px) quedan grises y se ven deslavados junto a FreeType con suavizado de
+/// subpíxel, que es lo que usan GTK y los navegadores. Con 0.7 el texto pesa lo mismo que ahí.
+/// Cambia los estilos actuales; el tema lo conserva.
+pub fn set_text_darkening(ctx: &egui::Context, gamma: Option<f32>) {
+    let g = gamma.filter(|g| g.is_finite()).map_or(0.0, |g| g.clamp(0.5, 1.0));
+    DARKENING.store(g.to_bits(), Ordering::Relaxed);
+    ctx.all_styles_mut(|s| {
+        // Se parte de lo que pone egui para el tema y se aplica lo pedido.
+        s.visuals.text_options.color_transfer_function = if s.visuals.dark_mode {
+            egui::epaint::FontColorTransferFunction::DARK_MODE_DEFAULT
+        } else {
+            egui::epaint::FontColorTransferFunction::LIGHT_MODE_DEFAULT
+        };
+        apply_text_options(&mut s.visuals);
+    });
 }
 
 /// Ajuste a la rejilla de cada fuente según [`crisp_text`].
