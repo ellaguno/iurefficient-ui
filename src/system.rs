@@ -564,6 +564,14 @@ fn definitions(
 ) -> (egui::FontDefinitions, Option<String>) {
     let mut fonts = egui::FontDefinitions::default();
     let mut egui_list = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    // Último respaldo: la monoespaciada de egui (Hack). Ubuntu-Light no tiene caracteres de caja
+    // (`┌─┬─┐`), flechas ni figuras geométricas, y la salida de una terminal pegada en un texto se
+    // veía como cuadritos vacíos. Al final, para no ganarle a las letras ni a los emoji.
+    if let Some(mono) = fonts.families.get(&egui::FontFamily::Monospace).and_then(|m| m.first())
+        && !egui_list.contains(mono)
+    {
+        egui_list.push(mono.clone());
+    }
     // Emoji a color del sistema antes que los monocromos de egui (en todas las familias, también
     // la monoespaciada). Sin escala propia: sus mapas de bits ya ocupan el alto de la línea.
     if let Some(e) = emoji.filter(|e| e.is_color_emoji()) {
@@ -774,6 +782,18 @@ mod tests {
 
     /// UX-7 (IureDesk): un 🔁 o un 🚨 en un asunto salía como un rectángulo. Los emoji de egui
     /// (monocromos) quedan al final de todas las familias, y el de color del sistema antes que ellos.
+    #[test]
+    fn box_drawing_falls_back_to_monospace() {
+        let (defs, _) = definitions(FontSet::bundled().as_ref(), None, None);
+        let Some(mono) = defs.families.get(&egui::FontFamily::Monospace).and_then(|m| m.first()).cloned() else {
+            return;
+        };
+        for f in [egui::FontFamily::Proportional, egui::FontFamily::Name(BOLD_FAMILY.into())] {
+            let list = defs.families.get(&f).cloned().unwrap_or_default();
+            assert_eq!(list.last(), Some(&mono), "{list:?}");
+        }
+    }
+
     #[test]
     fn emoji_fonts_are_in_every_family() {
         let families = |defs: &egui::FontDefinitions| -> Vec<Vec<String>> {
