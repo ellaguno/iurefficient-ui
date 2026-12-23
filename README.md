@@ -198,6 +198,10 @@ lectura con `ListView`.
 - Los glifos que no estén en la fuente (p. ej. flechas «↑») se ven como cajas; los textos de la
   interfaz evitan esos caracteres.
 
+## Apoya este proyecto
+
+☕ Si este proyecto te sirve, puedes apoyarlo: [cómprame un café](https://buymeacoffee.com/ellaguno).
+
 ## Licencia
 
 Apache-2.0 ([LICENSE.md](LICENSE.md), [NOTICE](NOTICE)), titular Eduardo Llaguno Velasco.
