@@ -109,8 +109,8 @@ pub const DARK: Palette = Palette {
     selection_inactive: Color32::from_rgb(48, 51, 58),
     focus: Color32::from_rgb(130, 175, 255),
     separator: Color32::from_rgb(52, 54, 60),
-    hover: Color32::from_rgba_premultiplied(255, 255, 255, 12),
-    pressed: Color32::from_rgba_premultiplied(255, 255, 255, 24),
+    hover: Color32::from_rgba_premultiplied(12, 12, 12, 12),
+    pressed: Color32::from_rgba_premultiplied(24, 24, 24, 24),
     flag_tint: Color32::from_rgb(52, 44, 30),
     brand: brand::NAVY_DARK_THEME,
 };
@@ -133,8 +133,8 @@ pub const HIGH_CONTRAST: Palette = Palette {
     selection_inactive: Color32::from_rgb(60, 60, 60),
     focus: Color32::from_rgb(255, 255, 0),
     separator: Color32::from_rgb(200, 200, 200),
-    hover: Color32::from_rgba_premultiplied(255, 255, 255, 40),
-    pressed: Color32::from_rgba_premultiplied(255, 255, 255, 70),
+    hover: Color32::from_rgba_premultiplied(40, 40, 40, 40),
+    pressed: Color32::from_rgba_premultiplied(70, 70, 70, 70),
     flag_tint: Color32::from_rgb(70, 50, 0),
     brand: brand::NAVY_DARK_THEME,
 };

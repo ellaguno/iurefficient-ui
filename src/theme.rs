@@ -423,6 +423,24 @@ mod tests {
 
     /// Contraste AA (4.5:1) del texto normal y del secundario sobre todos los fondos y la selección,
     /// y 3:1 para el acento (controles, iconos) — en los tres temas.
+    /// Un color premultiplicado con canales mayores que su alfa no es translúcido: suma luz, y el
+    /// blanco con alfa 12 tapaba el renglón entero.
+    #[test]
+    fn overlays_are_translucent_and_readable() {
+        for (name, p) in [("claro", tokens::LIGHT), ("oscuro", tokens::DARK), ("alto contraste", tokens::HIGH_CONTRAST)]
+        {
+            for (layer, o) in [("hover", p.hover), ("pressed", p.pressed)] {
+                assert!(o.r().max(o.g()).max(o.b()) <= o.a(), "{name}: {layer} no está premultiplicado: {o:?}");
+                for bg in [p.surface, p.surface_alt] {
+                    let mixed = super::blend(bg, o);
+                    assert_ne!(mixed, bg, "{name}: {layer} no se nota");
+                    let r = ratio(p.text, mixed);
+                    assert!(r >= 4.5, "{name}: texto sobre {layer}: {r:.2}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn palettes_meet_wcag_aa() {
         let mut low = Vec::new();
